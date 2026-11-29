@@ -29,7 +29,7 @@ internal fun sendScans(context: Context, scans: List<SavedScan>, vm: ScanViewMod
 
     vm.linksFor(remote) { links ->
         val subject = ShareText.subject((local + remote).map { it.name })
-        val remoteLinks = remote.mapNotNull { s -> links[s.uri]?.let { RemoteLink(s.name, it.link, it.needsLogin, it.folder) } }
+        val remoteLinks = remote.mapNotNull { s -> links[s.uri]?.let { (link, login) -> RemoteLink(s.name, link, login) } }
         val body = ShareText.body(local.map { it.name }, remoteLinks)
         val uris = ArrayList(local.map { Uri.parse(it.uri) })
         // Feste Empfänger (falls eingestellt) stehen gleich im Feld „An“.
