@@ -37,3 +37,38 @@ class ShareTextTest {
         )
     }
 }
+
+class FolderLinkTest {
+    private val folder = "https://cloud.example.de/s/AbC123"
+
+    @org.junit.Test
+    fun singleScanInSharedFolder() {
+        org.junit.Assert.assertEquals(
+            "Hier ist der Scan „a.pdf“. Er liegt im freigegebenen Ordner:\n$folder",
+            ShareText.body(emptyList(), listOf(RemoteLink("a.pdf", folder, false, folder = true))),
+        )
+    }
+
+    @org.junit.Test
+    fun severalScansShareOneLink() {
+        val body = ShareText.body(
+            emptyList(),
+            listOf(RemoteLink("a.pdf", folder, false, true), RemoteLink("b.pdf", folder, false, true)),
+        )
+        org.junit.Assert.assertEquals("Im freigegebenen Ordner:\n$folder\n- a.pdf\n- b.pdf", body)
+    }
+
+    @org.junit.Test
+    fun mixedWithAttachment() {
+        val body = ShareText.body(listOf("c.pdf"), listOf(RemoteLink("a.pdf", folder, false, true)))
+        org.junit.Assert.assertEquals("Anbei der Scan „c.pdf“.\n\nIm freigegebenen Ordner:\n$folder\n- a.pdf", body)
+    }
+
+    @org.junit.Test
+    fun shareLinkValidation() {
+        org.junit.Assert.assertNull(ShareText.shareLinkProblem(""))
+        org.junit.Assert.assertNull(ShareText.shareLinkProblem(" $folder "))
+        org.junit.Assert.assertNotNull(ShareText.shareLinkProblem("cloud.example.de/s/x"))
+        org.junit.Assert.assertNotNull(ShareText.shareLinkProblem("https://cloud.example.de/s/a b"))
+    }
+}

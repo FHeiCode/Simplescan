@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Link zu einem hochgeladenen Scan: Adresse, ob man sich zum Öffnen anmelden muss, ob es der Ordner-Link ist. */
+data class RemoteLinkInfo(val link: String, val needsLogin: Boolean, val folder: Boolean = false)
+
 /** Hinweis unten am Rand; mit [emailScan] bekommt er die Aktion „Per E-Mail“. */
 data class UiMessage(val text: String, val emailScan: SavedScan? = null)
 
@@ -175,7 +178,10 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
      * Prüft die WebDAV-Zugangsdaten, legt den Ordner an und macht WebDAV zum Ziel.
      * Leeres Passwort = das gespeicherte weiterverwenden.
      */
-    fun setupWebDav(target: Target.WebDav, password: String, onDone: () -> Unit) {
+    val davShareLink: StateFlow<String> = settings.davShareLink
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    fun setupWebDav(target: Target.WebDav, password: String, shareLink: String, onDone: () -> Unit) {
         if (_davBusy.value) return
         viewModelScope.launch {
             _davBusy.value = true
@@ -187,8 +193,9 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
                     target.user.isBlank() -> throw WebDavClient.DavException("Bitte den Benutzernamen eintragen.")
                     pw.isEmpty() -> throw WebDavClient.DavException("Bitte das Passwort eintragen.")
                 }
+                de.simplescan.app.data.ShareText.shareLinkProblem(shareLink)?.let { throw WebDavClient.DavException(it) }
                 dav.checkAndPrepare(target, pw)
-                settings.setWebDav(target, pw)
+                settings.setWebDav(target, pw, shareLink)
                 show("Neuer Speicherort: ${target.label}")
                 onDone()
             } catch (e: CancellationException) {
@@ -263,7 +270,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
      * [onReady] bekommt je Datei-Adresse den Link und ob man sich zum Öffnen anmelden muss.
      * Klappt ein Link nicht, gibt es eine Meldung und [onReady] wird nicht aufgerufen.
      */
-    fun linksFor(scans: List<SavedScan>, onReady: (Map<String, Pair<String, Boolean>>) -> Unit) {
+    fun linksFor(scans: List<SavedScan>, onReady: (Map<String, RemoteLinkInfo>) -> Unit) {
         val remote = scans.filter { isRemote(it.uri) }
         if (remote.isEmpty()) { onReady(emptyMap()); return }
         if (_linkBusy.value) return
@@ -271,17 +278,23 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
             _linkBusy.value = true
             var current: SavedScan? = null
             try {
-                val result = LinkedHashMap<String, Pair<String, Boolean>>()
+                val result = LinkedHashMap<String, RemoteLinkInfo>()
                 var announced = false
+                // Fester Freigabe-Link des Ordners: gilt für Scans im eingerichteten Ordner, statt eines Links pro Datei.
+                val folderLink = settings.davShareLink.first().takeIf { it.isNotBlank() }
+                val davTarget = settings.lastWebDav.first()
+                val folderBase = davTarget?.let { WebDavPaths.folderUrl(WebDavPaths.baseUrl(it.kind, it.server, it.user), it.folder) }
                 for (scan in remote) {
                     current = scan
                     val cached = recent.value.firstOrNull { it.uri == scan.uri }?.shareUrl ?: scan.shareUrl
                     result[scan.uri] = when {
-                        cached != null -> cached to false
-                        WebDavPaths.nextcloudRoot(scan.uri) == null -> scan.uri to true
+                        folderLink != null && folderBase != null && scan.uri.startsWith(folderBase) ->
+                            RemoteLinkInfo(folderLink, needsLogin = false, folder = true)
+                        cached != null -> RemoteLinkInfo(cached, needsLogin = false)
+                        WebDavPaths.nextcloudRoot(scan.uri) == null -> RemoteLinkInfo(scan.uri, needsLogin = true)
                         else -> {
                             if (!announced) { show(if (remote.size == 1) "Link wird erstellt …" else "Links werden erstellt …"); announced = true }
-                            createLink(scan) to false
+                            RemoteLinkInfo(createLink(scan), needsLogin = false)
                         }
                     }
                 }
