@@ -164,7 +164,6 @@ fun MainScreen(vm: ScanViewModel = viewModel()) {
     val lastWebDav by vm.lastWebDav.collectAsStateWithLifecycle()
     val davBusy by vm.davBusy.collectAsStateWithLifecycle()
     val davError by vm.davError.collectAsStateWithLifecycle()
-    val davShareLink by vm.davShareLink.collectAsStateWithLifecycle()
 
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) vm.useFolder(uri)
@@ -383,10 +382,9 @@ fun MainScreen(vm: ScanViewModel = viewModel()) {
     if (showWebDavDialog) {
         WebDavDialog(
             initial = (target as? Target.WebDav) ?: lastWebDav,
-            initialShareLink = davShareLink,
             busy = davBusy,
             error = davError,
-            onSave = { t, pw, link -> vm.setupWebDav(t, pw, link) { showWebDavDialog = false } },
+            onSave = { t, pw -> vm.setupWebDav(t, pw) { showWebDavDialog = false } },
             onDismiss = { if (!davBusy) showWebDavDialog = false },
         )
     }
@@ -601,10 +599,9 @@ private fun openPdf(context: Context, scan: SavedScan, vm: ScanViewModel) {
 @Composable
 private fun WebDavDialog(
     initial: Target.WebDav?,
-    initialShareLink: String,
     busy: Boolean,
     error: String?,
-    onSave: (Target.WebDav, String, String) -> Unit,
+    onSave: (Target.WebDav, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var kind by rememberSaveable { mutableStateOf(initial?.kind ?: DavKind.NEXTCLOUD) }
@@ -612,10 +609,9 @@ private fun WebDavDialog(
     var user by rememberSaveable { mutableStateOf(initial?.user ?: "") }
     var password by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf(initial?.folder ?: "Scans") }
-    var shareLink by rememberSaveable { mutableStateOf(initialShareLink) }
     val hasStoredPassword = initial != null
 
-    fun submit() = onSave(Target.WebDav(kind, server.trim(), user.trim(), folder.trim()), password, shareLink.trim())
+    fun submit() = onSave(Target.WebDav(kind, server.trim(), user.trim(), folder.trim()), password)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -657,21 +653,7 @@ private fun WebDavDialog(
                     label = { Text("Ordner auf dem Server") },
                     supportingText = { Text("Wird angelegt, falls er fehlt. Leer = oberste Ebene.") },
                     singleLine = true, enabled = !busy,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = shareLink, onValueChange = { shareLink = it },
-                    label = { Text("Freigabe-Link des Ordners (freiwillig)") },
-                    placeholder = { Text("https://cloud.example.de/s/…") },
-                    supportingText = {
-                        Text(
-                            "In Nextcloud beim Ordner „Teilen“ → „Link teilen“ und hier einfügen. Dann wird beim " +
-                                "Senden dieser Link verschickt statt eines eigenen Links pro Datei. Leer = ein Link pro Datei."
-                        )
-                    },
-                    singleLine = true, enabled = !busy,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (!busy) submit() }),
                     modifier = Modifier.fillMaxWidth(),
                 )

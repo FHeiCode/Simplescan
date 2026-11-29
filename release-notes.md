@@ -1,5 +1,4 @@
-Simplescan 2.4.0: Fester Ordner-Link für Nextcloud
+Simplescan 2.4.1: Ordner-Link wieder entfernt
 
-- Neues freiwilliges Feld „Freigabe-Link des Ordners“ in der Nextcloud-Einrichtung
-- Ist es ausgefüllt, schicken „Per E-Mail“ und „Teilen“ diesen Link mit den Dateinamen, statt für jede Datei einen eigenen Link anzulegen
-- Leer gelassen bleibt alles wie bisher
+- Der feste Freigabe-Link des Ordners aus 2.4.0 ist wieder entfernt
+- Beim Senden und Teilen legt die App wie in 2.3.0 für jede Datei einen eigenen Nextcloud-Link an; der Empfänger sieht nur diese Datei
