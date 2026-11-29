@@ -31,13 +31,6 @@ import kotlin.math.max
  */
 object PageDetector {
 
-    /**
-     * VORÜBERGEHEND (Fehlersuche „kein Rahmen“): kurze Statistik der letzten Erkennung für die Anzeige in der
-     * Kamera-Ansicht. Vor dem Release wieder entfernen.
-     */
-    @Volatile
-    var lastStats: String = ""
-
     private class Cand(val quad: List<Pt>, val mean: Double, val min: Double, val darkEdge: Boolean)
 
     /** Live-Erkennung in einem kleinen Graustufenbild (Y-Ebene der Kamera). Ecken in Pixeln dieses Bildes. */
@@ -113,8 +106,6 @@ object PageDetector {
             Imgproc.morphologyEx(om, om, Imgproc.MORPH_CLOSE, k15); maps += om
 
             val found = ArrayList<Cand>()
-            var raw = 0
-            var errors = 0
             for (m in maps) {
                 val contours = ArrayList<MatOfPoint>()
                 val hier = Mat()
@@ -123,7 +114,6 @@ object PageDetector {
                 try {
                     for (c in contours.sortedByDescending { Imgproc.contourArea(it) }.take(12)) try {
                         val (q0, hull) = quadFromContour(c) ?: continue
-                        raw++
                         if (!QuadMath.plausibleCandidate(q0, w, h)) continue
                         val (q, bend) = refine(q0, hull)
                         // Seiten müssen gerade sein (Papierkante gerade, Rand eines Lichtflecks rund).
@@ -135,7 +125,6 @@ object PageDetector {
                         found += Cand(q, sides.average(), sides.min(), dark)
                     } catch (e: RuntimeException) {
                         // Ein missratener Kandidat darf nicht die ganze Erkennung abbrechen.
-                        errors++
                     }
                 } finally {
                     contours.forEach { it.release() }
@@ -143,8 +132,6 @@ object PageDetector {
             }
             // Jede Seite muss auf einer echten Kante liegen (gegen erfundene Seiten quer über den Tisch).
             var good = found.filter { it.mean >= 0.45 && it.min >= MIN_SIDE }
-            lastStats = "Vierecke $raw · passend ${found.size} · gut ${good.size} · dunkler Rand ${good.count { it.darkEdge }}" +
-                if (errors > 0) " · übersprungen $errors" else ""
             if (good.isEmpty()) return null
             // Vierecke ohne dunklen Rand bevorzugen; gibt es nur solche mit, trotzdem das beste nehmen.
             good.filter { !it.darkEdge }.let { if (it.isNotEmpty()) good = it }
