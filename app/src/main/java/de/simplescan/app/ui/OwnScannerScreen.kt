@@ -180,7 +180,7 @@ fun OwnScannerScreen(onDone: (List<File>) -> Unit, onClose: () -> Unit) {
                     val page = withContext(Dispatchers.Default) {
                         val bmp = loadGalleryImage(context, uri)
                         val quad = if (!openCvReady) null else
-                            runCatching { PageDetector.detect(bmp, 900) ?: PageDetector.detect(bmp, 480) }.getOrNull()
+                            runCatching { PageDetector.detect(bmp) }.getOrNull()
                         val photo = PageRenderer.savePhoto(context, bmp)
                         bmp.recycle()
                         // Galerie: Brennweite unbekannt → typischer Handywert
@@ -443,12 +443,17 @@ private fun CameraArea(
                                     val scaled = Bitmap.createScaledBitmap(bmp, (bmp.width * f).toInt(), (bmp.height * f).toInt(), true)
                                     bmp.recycle(); bmp = scaled
                                 }
-                                // Seite im Foto suchen (zwei Größen); sonst den Live-Rahmen nehmen, den man beim Auslösen sah.
+                                // „Was du siehst, wird gescannt“: Seite im Foto suchen (genauer), aber nur übernehmen,
+                                // wenn sie zum grünen Live-Rahmen beim Auslösen passt. Sonst gilt der Live-Rahmen.
+                                // Grund: Die Foto-Suche nutzt auch Farbe und hielt z. B. einen hellen Lichtfleck neben
+                                // einem bräunlichen Heft für Papier, obwohl der Live-Rahmen richtig saß.
                                 val quad = if (!openCvReady) null else
-                                    runCatching { PageDetector.detect(bmp, 900) }.getOrNull()
-                                        ?: runCatching { PageDetector.detect(bmp, 480) }.getOrNull()
-                                        ?: live?.let { q -> QuadMath.order(q.map { Pt(it.x * bmp.width, it.y * bmp.height) }) }
-                                            ?.takeIf { QuadMath.plausible(it, bmp.width, bmp.height) }
+                                    chooseQuad(
+                                        photo = runCatching { PageDetector.detect(bmp) }.getOrNull(),
+                                        live = live?.let { q -> QuadMath.order(q.map { Pt(it.x * bmp.width, it.y * bmp.height) }) }
+                                            ?.takeIf { QuadMath.plausibleCandidate(it, bmp.width, bmp.height) },
+                                        width = bmp.width, height = bmp.height,
+                                    )
                                 Log.i("Simplescan", "Seite: " + (quad?.let { "erkannt" } ?: "nicht erkannt"))
                                 // Originalfoto behalten (für späteres Nachbessern der Ecken), dann Seite berechnen.
                                 val photo = PageRenderer.savePhoto(context, bmp)
@@ -586,6 +591,14 @@ private fun CameraArea(
             }
         }
     }
+}
+
+/** Foto-Ergebnis nur, wenn es zum Live-Rahmen passt (siehe QuadMath.agrees); ohne Live-Rahmen das Foto-Ergebnis. */
+private fun chooseQuad(photo: List<Pt>?, live: List<Pt>?, width: Int, height: Int): List<Pt>? = when {
+    live == null -> photo
+    photo == null -> live
+    QuadMath.agrees(photo, live, width, height) -> photo
+    else -> live
 }
 
 /**
