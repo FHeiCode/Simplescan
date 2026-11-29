@@ -92,6 +92,7 @@ class SettingsStore(private val context: Context) {
     private val keyDavUser = stringPreferencesKey("dav_user")
     private val keyDavFolder = stringPreferencesKey("dav_folder")
     private val keyDavPassword = stringPreferencesKey("dav_password")
+    private val keyDavShareLink = stringPreferencesKey("dav_share_link")
 
     val target: Flow<Target> = context.dataStore.data.map { p ->
         val uri = p[keyTreeUri]
@@ -113,6 +114,9 @@ class SettingsStore(private val context: Context) {
         return Target.WebDav(kind, server, user, p[keyDavFolder] ?: "")
     }
 
+    /** Fester Freigabe-Link des Nextcloud-Ordners („“ = keiner, dann ein Link pro Datei). */
+    val davShareLink: Flow<String> = context.dataStore.data.map { it[keyDavShareLink].orEmpty() }
+
     suspend fun webDavPassword(): String? = SecretBox.decrypt(context.dataStore.data.first()[keyDavPassword])
 
     val recent: Flow<List<SavedScan>> = context.dataStore.data.map { ScanListCodec.decode(it[keyRecent]) }
@@ -132,7 +136,7 @@ class SettingsStore(private val context: Context) {
     }
 
     /** Speichert die WebDAV-Daten und macht sie zum aktiven Ziel. */
-    suspend fun setWebDav(target: Target.WebDav, password: String) {
+    suspend fun setWebDav(target: Target.WebDav, password: String, shareLink: String) {
         val encrypted = SecretBox.encrypt(password)
         context.dataStore.edit { p ->
             p[keyDavKind] = target.kind.name
@@ -140,6 +144,7 @@ class SettingsStore(private val context: Context) {
             p[keyDavUser] = target.user
             p[keyDavFolder] = target.folder
             p[keyDavPassword] = encrypted
+            p[keyDavShareLink] = shareLink.trim()
             p[keyTarget] = "webdav"
         }
     }
