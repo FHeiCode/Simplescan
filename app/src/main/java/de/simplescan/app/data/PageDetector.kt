@@ -96,8 +96,7 @@ object PageDetector {
             val all = mat(); Core.bitwise_or(e1, e3, all)
             val e12 = mat()
             if (e2 != null) { Core.bitwise_or(all, e2, all); Core.bitwise_or(e1, e2, e12) } else e1.copyTo(e12)
-            val edges = mat(); Imgproc.dilate(all, edges, Mat.ones(3, 3, CvType.CV_8UC1).also { toRelease += it })
-            val edgeBytes = ByteArray(w * h).also { edges.get(0, 0, it) }
+            val field = edgeField(all, gray)
 
             val m1 = mat(); Imgproc.morphologyEx(e12, m1, Imgproc.MORPH_CLOSE, k5); maps += m1
             val m3 = mat(); Imgproc.morphologyEx(e3, m3, Imgproc.MORPH_CLOSE, k5); maps += m3
@@ -118,7 +117,7 @@ object PageDetector {
                         val (q, bend) = refine(q0, hull)
                         // Seiten müssen gerade sein (Papierkante gerade, Rand eines Lichtflecks rund).
                         if (bend > MAX_BEND || !QuadMath.plausibleCandidate(q, w, h)) continue
-                        val sides = sideSupport(q, edgeBytes, w, h)
+                        val sides = sideSupport(q, field)
                         // Dunkler Rand-Streifen (vielleicht Schlagschatten): nur merken, nicht verwerfen.
                         // Verwerfen ließ bei echtem Lampenlicht oft gar keinen Rahmen übrig.
                         val dark = runCatching { darkEdgeStrip(gray, q) }.getOrDefault(false)
@@ -153,7 +152,7 @@ object PageDetector {
                     val u = runCatching { QuadMath.mergeAlongSharedSide(best, cand.quad, tol) }.getOrNull() ?: continue
                     if (!QuadMath.plausibleCandidate(u, w, h) || QuadMath.area(u) <= 1.1 * QuadMath.area(best)) continue
                     if (runCatching { darkerRing(gray, best, u) }.getOrDefault(false)) continue
-                    val sides = sideSupport(u, edgeBytes, w, h)
+                    val sides = sideSupport(u, field)
                     if (sides.average() >= 0.45 && sides.min() >= MIN_SIDE_OUTER &&
                         (grown == null || QuadMath.area(u) > QuadMath.area(grown!!))
                     ) grown = u
@@ -190,7 +189,8 @@ object PageDetector {
         }
     }
 
-    private const val MIN_SIDE = 0.3        // jede Seite so weit auf einer Kante
+    private const val MIN_SIDE = 0.25       // jede Seite so weit auf einer gleich gerichteten Kante
+    private const val MAX_SIN = 0.42        // Kante höchstens ~25° schräg zur Seite
     private const val MIN_SIDE_OUTER = 0.18 // für das Blatt um ein kräftiges inneres Viereck
     private const val MAX_BEND = 0.012      // Seiten gerade: Abweichung höchstens 1,2 % der Seitenlänge
 
@@ -285,14 +285,77 @@ object PageDetector {
         }
     }
 
-    /** Je Seite: Anteil der Prüfpunkte, die auf einer Kante liegen. */
-    private fun sideSupport(q: List<Pt>, edges: ByteArray, w: Int, h: Int): List<Double> =
-        QuadMath.sidePoints(q).map { pts ->
-            pts.count { p ->
-                val x = p.x.toInt(); val y = p.y.toInt()
-                x in 0 until w && y in 0 until h && edges[y * w + x].toInt() != 0
-            }.toDouble() / pts.size
+    /** Kanten (ungeweitet) und ihre Richtung (Gradient) für die Bewertung der Seiten. */
+    private class EdgeField(val raw: ByteArray, val gx: FloatArray, val gy: FloatArray, val w: Int, val h: Int)
+
+    private fun edgeField(edges: Mat, gray: Mat): EdgeField {
+        val w = gray.cols(); val h = gray.rows()
+        val raw = ByteArray(w * h).also { edges.get(0, 0, it) }
+        val blur = Mat(); val gx = Mat(); val gy = Mat()
+        try {
+            Imgproc.GaussianBlur(gray, blur, Size(5.0, 5.0), 0.0)
+            Imgproc.Sobel(blur, gx, CvType.CV_32F, 1, 0, 3)
+            Imgproc.Sobel(blur, gy, CvType.CV_32F, 0, 1, 3)
+            val fx = FloatArray(w * h).also { gx.get(0, 0, it) }
+            val fy = FloatArray(w * h).also { gy.get(0, 0, it) }
+            return EdgeField(raw, fx, fy, w, h)
+        } finally {
+            blur.release(); gx.release(); gy.release()
         }
+    }
+
+    /**
+     * Je Seite: Anteil der Prüfpunkte, an denen (im 3×3-Umfeld) eine Kante in Richtung der Seite verläuft.
+     * Schrift hat Kanten in alle Richtungen und zählt kaum – sonst konnte bei weißem Blatt auf weißem Tisch
+     * (schwache echte Kante) eine erfundene Seite quer durch den Text gewinnen. Eine echte Blattkante zählt voll.
+     */
+    private fun sideSupport(q: List<Pt>, f: EdgeField): List<Double> =
+        QuadMath.sidePoints(q).mapIndexed { i, pts ->
+            val a = q[i]; val b = q[(i + 1) % 4]
+            val len = kotlin.math.hypot(b.x - a.x, b.y - a.y).coerceAtLeast(1e-9)
+            val ux = (b.x - a.x) / len; val uy = (b.y - a.y) / len
+            pts.count { p -> orientedEdgeNear(f, p.x.toInt(), p.y.toInt(), ux, uy) }.toDouble() / pts.size
+        }
+
+    private fun orientedEdgeNear(f: EdgeField, x: Int, y: Int, ux: Double, uy: Double): Boolean {
+        for (yy in maxOf(0, y - 1)..minOf(f.h - 1, y + 1)) for (xx in maxOf(0, x - 1)..minOf(f.w - 1, x + 1)) {
+            val i = yy * f.w + xx
+            if (f.raw[i].toInt() == 0) continue
+            val gx = f.gx[i].toDouble(); val gy = f.gy[i].toDouble()
+            val m = kotlin.math.hypot(gx, gy)
+            // Der Gradient steht senkrecht auf der Kante; Kante parallel zur Seite ⇔ Gradient ⟂ Seite.
+            if (m > 0 && kotlin.math.abs(gx * ux + gy * uy) / m <= MAX_SIN) return true
+        }
+        return false
+    }
+
+    /**
+     * Wie gut liegt ein Viereck (Pixel des Fotos) auf echten, gleich gerichteten Kanten des Fotos?
+     * Summe aus schwächster und mittlerer Seite. Für die Wahl beim Auslösen, wenn Foto- und Live-Rahmen abweichen.
+     */
+    fun score(photo: Bitmap, quad: List<Pt>, workLongEdge: Int = 800): Double {
+        val scale = minOf(1.0, workLongEdge.toDouble() / max(photo.width, photo.height))
+        val small = if (scale < 1) {
+            Bitmap.createScaledBitmap(photo, (photo.width * scale).toInt(), (photo.height * scale).toInt(), true)
+        } else photo
+        val rgba = Mat(); val gray = Mat(); val blur = Mat(); val e1 = Mat(); val soft = Mat(); val cl = Mat(); val e3 = Mat()
+        try {
+            Utils.bitmapToMat(small, rgba)
+            Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
+            Imgproc.GaussianBlur(gray, blur, Size(5.0, 5.0), 0.0)
+            val med = median(blur)
+            Imgproc.Canny(blur, e1, max(10.0, 0.4 * med), max(30.0, 1.0 * med))
+            Imgproc.GaussianBlur(gray, soft, Size(7.0, 7.0), 0.0)
+            Imgproc.createCLAHE(3.0, Size(8.0, 8.0)).apply(soft, cl)
+            Imgproc.Canny(cl, e3, 12.0, 36.0)
+            Core.bitwise_or(e1, e3, e1)
+            val sides = sideSupport(quad.map { Pt(it.x * scale, it.y * scale) }, edgeField(e1, gray))
+            return sides.min() + sides.average()
+        } finally {
+            listOf(rgba, gray, blur, e1, soft, cl, e3).forEach { it.release() }
+            if (small !== photo) small.recycle()
+        }
+    }
 
     /** Median der Helligkeit (für die Kanten-Schwellen). */
     private fun median(gray: Mat): Double {

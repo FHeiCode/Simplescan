@@ -67,19 +67,33 @@ def refine(q, pts):
     if max(np.hypot(*(r[i] - q[i])) for i in range(4)) > 0.12 * np.sqrt(area(q)): return q, max(bend)
     return r, max(bend)
 
+ORIENT = None
+COS_MAX = 0.42  # Kante muss etwa quer zur Seite stehen: Abweichung höchstens ~25° (|sin| ≤ 0,42)
+
 def side_support(q, edges):
-    """Je Seite: Anteil der Punkte, die auf einer Kante liegen."""
+    """Je Seite: Anteil der Punkte, an denen (im 3×3-Umfeld) eine Kante in Richtung der Seite verläuft.
+    Schrift hat Kanten in alle Richtungen und zählt kaum; eine echte Blattkante zählt voll."""
+    raw, gx, gy = ORIENT
     h, w = edges.shape; res = []
     for i in range(4):
         a, b = q[i], q[(i + 1) % 4]
-        n = max(10, int(np.hypot(*(b - a)) / 4)); hit = 0
+        d = b - a; L = np.hypot(*d); ux, uy = d / L
+        n = max(10, int(L / 4)); hit = 0
         for t in np.linspace(0.05, 0.95, n):
-            x, y = (a + (b - a) * t).astype(int)
-            if 0 <= x < w and 0 <= y < h and edges[y, x]: hit += 1
+            x, y = (a + d * t).astype(int)
+            ok = False
+            for yy in range(max(0, y - 1), min(h, y + 2)):
+                for xx in range(max(0, x - 1), min(w, x + 2)):
+                    if raw[yy, xx]:
+                        g1, g2 = gx[yy, xx], gy[yy, xx]; m = np.hypot(g1, g2)
+                        # Gradient steht senkrecht auf der Kante → parallel zur Seite heißt: Gradient ⟂ Seite
+                        if m > 0 and abs(g1 * ux + g2 * uy) / m <= COS_MAX: ok = True; break
+                if ok: break
+            hit += ok
         res.append(hit / n)
     return res
 
-MIN_SIDE = 0.3        # jede Seite muss so weit auf einer Kante liegen (gegen erfundene Seiten)
+MIN_SIDE = 0.25       # jede Seite muss so weit auf einer gleich gerichteten Kante liegen
 MAX_BEND = 0.012      # Seiten müssen gerade sein (Abweichung höchstens 1,2 % der Seitenlänge)
 MIN_SIDE_OUTER = 0.18 # für ein Blatt, das ein kräftiges inneres Viereck (Faltfeld, Tabelle) umschließt
 
@@ -103,6 +117,10 @@ def detect_bgr(small):
     cl = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8)).apply(cv2.GaussianBlur(gray, (7, 7), 0))
     e3 = cv2.Canny(cl, 12, 36)
     edges = cv2.dilate(e1 | e2 | e3, np.ones((3, 3), np.uint8))
+    global ORIENT
+    gx = cv2.Sobel(cv2.GaussianBlur(gray, (5, 5), 0), cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(cv2.GaussianBlur(gray, (5, 5), 0), cv2.CV_32F, 0, 1, ksize=3)
+    ORIENT = (e1 | e2 | e3, gx, gy)
     k = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
     maps.append(cv2.morphologyEx(e1 | e2, cv2.MORPH_CLOSE, k))
     maps.append(cv2.morphologyEx(e3, cv2.MORPH_CLOSE, k))

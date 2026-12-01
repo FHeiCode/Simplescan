@@ -443,16 +443,17 @@ private fun CameraArea(
                                     val scaled = Bitmap.createScaledBitmap(bmp, (bmp.width * f).toInt(), (bmp.height * f).toInt(), true)
                                     bmp.recycle(); bmp = scaled
                                 }
-                                // „Was du siehst, wird gescannt“: Seite im Foto suchen (genauer), aber nur übernehmen,
-                                // wenn sie zum grünen Live-Rahmen beim Auslösen passt. Sonst gilt der Live-Rahmen.
-                                // Grund: Die Foto-Suche nutzt auch Farbe und hielt z. B. einen hellen Lichtfleck neben
-                                // einem bräunlichen Heft für Papier, obwohl der Live-Rahmen richtig saß.
+                                // Seite im Foto suchen und mit dem grünen Live-Rahmen beim Auslösen vergleichen.
+                                // Stimmen beide überein, gilt das genauere Foto-Ergebnis. Weichen sie ab, gewinnt das
+                                // Viereck, das im scharfen Foto besser auf echten Kanten liegt – mal irrt die Foto-Suche
+                                // (Lichtfleck neben bräunlichem Heft), mal der Live-Rahmen (weiße Karte auf weißem Tisch).
                                 val quad = if (!openCvReady) null else
                                     chooseQuad(
                                         photo = runCatching { PageDetector.detect(bmp) }.getOrNull(),
                                         live = live?.let { q -> QuadMath.order(q.map { Pt(it.x * bmp.width, it.y * bmp.height) }) }
                                             ?.takeIf { QuadMath.plausibleCandidate(it, bmp.width, bmp.height) },
                                         width = bmp.width, height = bmp.height,
+                                        score = { q -> runCatching { PageDetector.score(bmp, q) }.getOrDefault(0.0) },
                                     )
                                 Log.i("Simplescan", "Seite: " + (quad?.let { "erkannt" } ?: "nicht erkannt"))
                                 // Originalfoto behalten (für späteres Nachbessern der Ecken), dann Seite berechnen.
@@ -593,11 +594,17 @@ private fun CameraArea(
     }
 }
 
-/** Foto-Ergebnis nur, wenn es zum Live-Rahmen passt (siehe QuadMath.agrees); ohne Live-Rahmen das Foto-Ergebnis. */
-private fun chooseQuad(photo: List<Pt>?, live: List<Pt>?, width: Int, height: Int): List<Pt>? = when {
+/**
+ * Viereck beim Auslösen: Foto-Ergebnis, wenn es zum Live-Rahmen passt (siehe QuadMath.agrees); sonst das mit der
+ * besseren Bewertung im scharfen Foto ([score]). Bei Gleichstand der Live-Rahmen („was du siehst, wird gescannt“).
+ */
+private fun chooseQuad(
+    photo: List<Pt>?, live: List<Pt>?, width: Int, height: Int, score: (List<Pt>) -> Double,
+): List<Pt>? = when {
     live == null -> photo
     photo == null -> live
     QuadMath.agrees(photo, live, width, height) -> photo
+    score(photo) > score(live) + 0.05 -> photo
     else -> live
 }
 
