@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- vCards zum Teilen (Visitenkarten-Scanner) -->
+    <cache-path name="vcard" path="vcard/" />
+</paths>

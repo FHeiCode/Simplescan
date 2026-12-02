@@ -98,6 +98,9 @@ dependencies {
     implementation("androidx.camera:camera-view:$cameraX")
     implementation("org.opencv:opencv:4.14.0")
 
+    // Visitenkarten: Texterkennung (lateinische Schrift), Modell in der App, ohne Play-Dienste
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+
     // Hochladen zu Nextcloud/WebDAV (eigene Methoden wie PROPFIND und MKCOL)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 

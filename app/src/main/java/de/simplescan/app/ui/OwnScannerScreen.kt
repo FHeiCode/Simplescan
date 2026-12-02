@@ -111,7 +111,7 @@ private val ScanMint = Color(0xFFB9E4D6)
  * Schritt 3: Seitenübersicht (drehen, löschen, umsortieren) und Ecken von Hand anpassen.
  */
 @Composable
-fun OwnScannerScreen(onDone: (List<File>) -> Unit, onClose: () -> Unit) {
+fun OwnScannerScreen(onDone: (List<File>) -> Unit, onClose: () -> Unit, cardMode: Boolean = false) {
     val context = LocalContext.current
     var hasPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -187,6 +187,7 @@ fun OwnScannerScreen(onDone: (List<File>) -> Unit, onClose: () -> Unit) {
                         PageRenderer.render(context, System.nanoTime(), photo, quad, 0, session.filter, null)
                     }
                     session.pages.add(page)
+                    if (cardMode) break // Visitenkarte: nur ein Bild
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -194,7 +195,7 @@ fun OwnScannerScreen(onDone: (List<File>) -> Unit, onClose: () -> Unit) {
                 }
             }
             importing = false
-            mode = "overview"
+            if (cardMode && session.pages.isNotEmpty()) onDone(session.finish()) else mode = "overview"
         }
     }
 
@@ -253,7 +254,7 @@ fun OwnScannerScreen(onDone: (List<File>) -> Unit, onClose: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { close() }) { Icon(Icons.Outlined.Close, "Abbrechen", tint = Color.White) }
-            Text("Scanner", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            Text(if (cardMode) "Visitenkarte" else "Scanner", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 18.sp, modifier = Modifier.weight(1f))
             // Automatisch auslösen an/aus
             TextButton(onClick = { autoOn = !autoOn }) {
                 Text(if (autoOn) "Auto: an" else "Auto: aus", color = if (autoOn) ScanMint else Color.White, fontSize = 14.sp)
@@ -290,6 +291,8 @@ fun OwnScannerScreen(onDone: (List<File>) -> Unit, onClose: () -> Unit) {
                 openCvReady = openCvReady,
                 autoOn = autoOn,
                 onShowPages = { mode = "overview" },
+                // Visitenkarte: nach dem ersten Foto gleich weiter (keine Seitenübersicht)
+                onCaptured = if (cardMode) ({ onDone(session.finish()) }) else null,
             )
         }
     }
@@ -298,6 +301,7 @@ fun OwnScannerScreen(onDone: (List<File>) -> Unit, onClose: () -> Unit) {
 @Composable
 private fun CameraArea(
     modifier: Modifier, session: ScanSession, openCvReady: Boolean, autoOn: Boolean, onShowPages: () -> Unit,
+    onCaptured: (() -> Unit)? = null,
 ) {
     val pages = session.pages
     val autoOnNow by rememberUpdatedState(autoOn)
@@ -462,6 +466,7 @@ private fun CameraArea(
                                 PageRenderer.render(context, System.nanoTime(), photo, quad, 0, session.filter, focalRatio) to (quad != null)
                             }
                             pages.add(scanPage)
+                            onCaptured?.invoke()
                             lastDetected = detected
                         } catch (e: CancellationException) {
                             throw e
