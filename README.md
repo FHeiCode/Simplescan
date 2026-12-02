@@ -20,7 +20,7 @@ Der Scanner ist Teil der App (Kamera über CameraX, Bildverarbeitung mit OpenCV)
 Die aktuelle APK gibt es immer unter
 `https://github.com/FHeiCode/Simplescan/releases/latest/download/simplescan.apk`
 
-Android 10 oder neuer.
+Android 10 oder neuer, 64-Bit-Handy (fast alle Handys seit etwa 2017).
 
 ## Build und Release
 

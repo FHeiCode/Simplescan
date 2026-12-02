@@ -26,7 +26,7 @@ android {
         // Android 10+: Speichern in „Download“ ohne Speicherberechtigung (MediaStore)
         minSdk = 29
         // Nur die Prozessortypen echter Handys, damit OpenCV die APK nicht unnötig aufbläht.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        ndk { abiFilters += listOf("arm64-v8a") } // nur 64-Bit-Handys: App etwa halb so groß
         targetSdk = 35
         versionCode = if (runNumber != null) 100 + runNumber else 1
         versionName = releaseVersion ?: if (runNumber != null) "$baseVersion-build$runNumber" else baseVersion
