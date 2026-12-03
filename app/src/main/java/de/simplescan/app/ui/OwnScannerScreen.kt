@@ -60,6 +60,8 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.material.icons.outlined.ScreenRotation
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -123,24 +125,27 @@ fun OwnScannerScreen(onDone: (List<File>) -> Unit, onClose: () -> Unit, cardMode
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasPermission = it }
     LaunchedEffect(Unit) { if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA) }
 
-    // Visitenkarte: quer scannen, dann füllt die Karte das Bild (mehr Pixel an den Kanten, ruhigerer Rahmen).
-    // Beim Schließen zurück; nicht beim Neuaufbau durch die Drehung selbst (sonst Endlosschleife).
     val landscapeNow = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    if (cardMode) {
-        val activity = remember(context) { context.findActivity() }
-        DisposableEffect(activity) {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            onDispose {
-                if (activity != null && !activity.isChangingConfigurations) {
-                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                }
-            }
-        }
+    val activity = remember(context) { context.findActivity() }
+    // Hoch/Quer: Visitenkarte startet quer (Karte füllt das Bild), sonst wie das Handy eingestellt ist.
+    // Der Knopf oben legt die Kamera auf hoch oder quer fest, auch wenn „Automatisch drehen“ aus ist.
+    // Gilt nur für die Kamera; Übersicht und Ecken-Bearbeitung folgen wieder dem Handy.
+    var lockedOrientation by rememberSaveable {
+        mutableStateOf(if (cardMode) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
     }
 
     val session = remember { ScanSession() }
     val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf("camera") } // camera | overview | edit
+    val wantedOrientation = if (mode == "camera") lockedOrientation else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    LaunchedEffect(activity, wantedOrientation) { activity?.requestedOrientation = wantedOrientation }
+    DisposableEffect(activity) {
+        onDispose {
+            if (activity != null && !activity.isChangingConfigurations) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
     var editing by remember { mutableStateOf<ScanPage?>(null) }
     var busyId by remember { mutableStateOf<Long?>(null) }
     fun close() {
@@ -278,6 +283,12 @@ fun OwnScannerScreen(onDone: (List<File>) -> Unit, onClose: () -> Unit, cardMode
             TextButton(onClick = { autoOn = !autoOn }) {
                 Text(if (autoOn) "Auto: an" else "Auto: aus", color = if (autoOn) ScanMint else Color.White, fontSize = 14.sp)
             }
+            IconButton(onClick = {
+                lockedOrientation = if (landscapeNow) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }) {
+                Icon(Icons.Outlined.ScreenRotation, if (landscapeNow) "Hochformat" else "Querformat", tint = Color.White)
+            }
             IconButton(
                 onClick = { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 enabled = !importing,
@@ -369,6 +380,7 @@ private fun CameraArea(
     }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     var camera by remember { mutableStateOf<Camera?>(null) }
+    var previewUseCase by remember { mutableStateOf<Preview?>(null) }
     // Brennweite der Kamera (für das echte Seitenverhältnis schräg fotografierter Seiten)
     var focalRatio by remember { mutableStateOf<Double?>(null) }
     var flash by remember { mutableStateOf(false) }
@@ -386,6 +398,7 @@ private fun CameraArea(
             val provider = cameraProvider(context)
             val preview = Preview.Builder().setResolutionSelector(ratio43).build()
                 .also { it.setSurfaceProvider(previewView.surfaceProvider) }
+            previewUseCase = preview
             if (openCvReady) {
                 // Visitenkarte: Rahmen stärker beruhigen (Zierlinien und weißer Grund lassen ihn sonst springen).
                 val stabilizer = if (cardMode) QuadStabilizer(alpha = 0.2, deadband = 0.012, confirmFrames = 5, hideAfter = 15)
@@ -429,6 +442,23 @@ private fun CameraArea(
             Log.w("Simplescan", "Kamera", e)
             error = "Kamera konnte nicht gestartet werden: ${e.message ?: e.javaClass.simpleName}"
         }
+    }
+    // Handy gedreht (die App baut sich dabei nicht neu auf): Kamerabilder an die neue Lage anpassen.
+    // Auch für 180°-Drehungen (quer links ↔ quer rechts), die keine Konfigurationsänderung auslösen.
+    DisposableEffect(Unit) {
+        val dm = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+        val listener = object : android.hardware.display.DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) {}
+            override fun onDisplayRemoved(displayId: Int) {}
+            override fun onDisplayChanged(displayId: Int) {
+                val r = previewView.display?.rotation ?: return
+                imageCapture.targetRotation = r
+                analysis.targetRotation = r
+                previewUseCase?.targetRotation = r
+            }
+        }
+        dm?.registerListener(listener, null)
+        onDispose { dm?.unregisterListener(listener) }
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -604,7 +634,21 @@ private fun CameraArea(
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(28.dp), color = ScanGreen, strokeWidth = 3.dp)
             }
-            Spacer(Modifier.size(48.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!cardMode) {
+                    lastThumb?.let {
+                        Image(
+                            it, contentDescription = "Seitenübersicht öffnen",
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).border(1.dp, ScanMint, RoundedCornerShape(6.dp))
+                                .clickable(enabled = !busy) { onShowPages() },
+                        )
+                    }
+                    Text(if (pages.size == 1) "1 Seite" else "${pages.size} Seiten", color = ScanMint, fontSize = 12.sp)
+                    TextButton(onClick = onShowPages, enabled = pages.isNotEmpty() && !busy) {
+                        Text("Fertig", color = if (pages.isNotEmpty()) Color.White else ScanMint.copy(alpha = 0.5f), fontSize = 16.sp)
+                    }
+                } else Spacer(Modifier.size(48.dp))
+            }
         }
     } else Column(modifier) {
         previewArea(Modifier.weight(1f).fillMaxWidth())
