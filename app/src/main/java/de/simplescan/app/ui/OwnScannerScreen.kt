@@ -457,8 +457,8 @@ private fun CameraArea(
                 previewUseCase?.targetRotation = r
             }
         }
-        dm?.registerListener(listener, null)
-        onDispose { dm?.unregisterListener(listener) }
+        dm?.registerDisplayListener(listener, null)
+        onDispose { dm?.unregisterDisplayListener(listener) }
     }
     DisposableEffect(Unit) {
         onDispose {
