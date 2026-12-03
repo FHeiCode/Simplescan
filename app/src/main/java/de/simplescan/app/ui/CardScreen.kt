@@ -112,10 +112,10 @@ fun CardScreen(file: File, vm: ScanViewModel, onSavePdf: () -> Unit, onClose: ()
             throw e
         } catch (e: Exception) {
             vm.show("Texterkennung fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}")
-        } finally {
-            ocrDone = true
-            reading = false
         }
+        // Nicht bei Abbruch (z. B. Neuaufbau beim Zurückdrehen nach dem Quer-Scan): dann neu lesen.
+        ocrDone = true
+        reading = false
     }
 
     fun card() = ContactCard(

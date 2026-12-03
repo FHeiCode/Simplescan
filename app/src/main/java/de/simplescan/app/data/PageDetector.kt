@@ -34,10 +34,25 @@ object PageDetector {
     private class Cand(val quad: List<Pt>, val mean: Double, val min: Double, val darkEdge: Boolean)
 
     /** Live-Erkennung in einem kleinen Graustufenbild (Y-Ebene der Kamera). Ecken in Pixeln dieses Bildes. */
-    fun detect(gray: Mat): List<Pt>? = detectMaps(gray, null)
+    fun detect(gray: Mat, card: Boolean = false): List<Pt>? = detectMaps(gray, null, card)
+
+    /**
+     * Visitenkarten-Modus: nur Vierecke im Kartenformat (85×55 bis 90×50 mm, Spielraum für Schräglage).
+     * Hält den Rahmen von Logo, Textblock oder Zierlinien fern, die auf weißem Grund sonst gewinnen können.
+     */
+    private val CARD_RATIO = 1.3..2.1
+
+    private fun sideRatio(q: List<Pt>): Double {
+        val o = QuadMath.order(q)
+        fun d(a: Pt, b: Pt) = kotlin.math.hypot(a.x - b.x, a.y - b.y)
+        val horiz = (d(o[0], o[1]) + d(o[3], o[2])) / 2
+        val vert = (d(o[0], o[3]) + d(o[1], o[2])) / 2
+        val lo = kotlin.math.min(horiz, vert)
+        return if (lo <= 0) 0.0 else kotlin.math.max(horiz, vert) / lo
+    }
 
     /** Erkennung in einem Foto: rechnet verkleinert (Farbe hilft) und gibt Ecken in Pixeln des Fotos zurück. */
-    fun detect(photo: Bitmap, workLongEdge: Int = 800): List<Pt>? {
+    fun detect(photo: Bitmap, workLongEdge: Int = 800, card: Boolean = false): List<Pt>? {
         val scale = workLongEdge.toDouble() / max(photo.width, photo.height)
         val small = if (scale < 1) {
             Bitmap.createScaledBitmap(photo, (photo.width * scale).toInt(), (photo.height * scale).toInt(), true)
@@ -48,14 +63,15 @@ object PageDetector {
             Imgproc.cvtColor(rgba, rgb, Imgproc.COLOR_RGBA2RGB)
             Imgproc.cvtColor(rgb, gray, Imgproc.COLOR_RGB2GRAY)
             val f = if (scale < 1) 1 / scale else 1.0
-            return detectMaps(gray, rgb)?.map { Pt(it.x * f, it.y * f) }
+            return detectMaps(gray, rgb, card)?.map { Pt(it.x * f, it.y * f) }
         } finally {
             rgba.release(); rgb.release(); gray.release()
             if (small !== photo) small.recycle()
         }
     }
 
-    private fun detectMaps(gray: Mat, rgb: Mat?): List<Pt>? {
+    private fun detectMaps(gray: Mat, rgb: Mat?, card: Boolean = false): List<Pt>? {
+        fun fits(q: List<Pt>) = !card || sideRatio(q) in CARD_RATIO
         val w = gray.cols(); val h = gray.rows()
         val toRelease = ArrayList<Mat>()
         fun mat() = Mat().also { toRelease += it }
@@ -130,7 +146,7 @@ object PageDetector {
                 }
             }
             // Jede Seite muss auf einer echten Kante liegen (gegen erfundene Seiten quer über den Tisch).
-            var good = found.filter { it.mean >= 0.45 && it.min >= MIN_SIDE }
+            var good = found.filter { it.mean >= 0.45 && it.min >= MIN_SIDE && fits(it.quad) }
             if (good.isEmpty()) return null
             // Vierecke ohne dunklen Rand bevorzugen; gibt es nur solche mit, trotzdem das beste nehmen.
             good.filter { !it.darkEdge }.let { if (it.isNotEmpty()) good = it }
@@ -141,7 +157,7 @@ object PageDetector {
             val outer = found
                 .filter { it.mean >= 0.45 && it.min >= MIN_SIDE_OUTER }
                 .map { it.quad }
-                .filter { QuadMath.area(it) > 1.25 * QuadMath.area(best) && QuadMath.inside(best, it) }
+                .filter { QuadMath.area(it) > 1.25 * QuadMath.area(best) && QuadMath.inside(best, it) && fits(it) }
                 .filter { !runCatching { darkerRing(gray, best, it) }.getOrDefault(false) }
             if (outer.isNotEmpty()) best = outer.maxBy { QuadMath.area(it) }
             // Gefalteter Brief: Felder, die sich eine Knicklinie teilen, zum ganzen Blatt zusammensetzen.
@@ -150,7 +166,7 @@ object PageDetector {
                 var grown: List<Pt>? = null
                 for (cand in found) {
                     val u = runCatching { QuadMath.mergeAlongSharedSide(best, cand.quad, tol) }.getOrNull() ?: continue
-                    if (!QuadMath.plausibleCandidate(u, w, h) || QuadMath.area(u) <= 1.1 * QuadMath.area(best)) continue
+                    if (!QuadMath.plausibleCandidate(u, w, h) || QuadMath.area(u) <= 1.1 * QuadMath.area(best) || !fits(u)) continue
                     if (runCatching { darkerRing(gray, best, u) }.getOrDefault(false)) continue
                     val sides = sideSupport(u, field)
                     if (sides.average() >= 0.45 && sides.min() >= MIN_SIDE_OUTER &&
