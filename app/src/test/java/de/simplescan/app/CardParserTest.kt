@@ -56,7 +56,7 @@ class CardParserTest {
         assertEquals("Exampleco Creations", c.company)
         assertEquals("max@exampleco.com", c.email)
         assertEquals("www.exampleco.com", c.website)
-        assertEquals("(86)1380-000-0000", c.mobile)
+        assertEquals("+86 1380-000-0000", c.mobile)
         assertTrue(c.address, c.address.startsWith("Building 1-2-3, Sample Road"))
         assertTrue(c.address, c.address.contains("Beijing 100000"))
     }
@@ -83,5 +83,37 @@ class CardParserTest {
         assertTrue(v.contains("TEL;TYPE=WORK,VOICE:+49 1\r\n"))
         assertTrue(v.startsWith("BEGIN:VCARD\r\nVERSION:3.0\r\n"))
         assertTrue(v.endsWith("END:VCARD\r\n"))
+    }
+
+    @Test
+    fun smallCapsLogoAndOcrSlips() {
+        // Aufbau wie die Karte vom 03.12. (erfundene Daten): Logo in Kapitälchen, „@“ als „a@“ gelesen
+        val c = CardParser.parse(
+            lines(
+                "Max Example" to 40,
+                "Building 1-2-3, Sample Road," to 26,
+                "Beijing Economic-Technological" to 26,
+                "Development Area," to 26,
+                "Beijing 100000, China" to 26,
+                "(Mobile): (86)1380-000-0000" to 26,
+                "maxa@examplecr.com" to 26,
+                "www.examplecr.com" to 26,
+                "ExamplE" to 60,
+                "CReATIONS" to 40,
+            )
+        )
+        assertEquals("Max Example", c.name)
+        assertEquals("Example Creations", c.company)
+        assertEquals("max@examplecr.com", c.email)
+        assertEquals("+86 1380-000-0000", c.mobile)
+        assertEquals("Building 1-2-3, Sample Road, Beijing Economic-Technological Development Area, Beijing 100000, China", c.address)
+    }
+
+    @Test
+    fun phoneAndCaseCleanup() {
+        assertEquals("(030) 1234567", CardParser.cleanPhone("(030) 1234567"))
+        assertEquals("+49 171 1234567", CardParser.cleanPhone("0049 171 1234567"))
+        assertEquals("IBM GmbH", CardParser.fixCase("IBM GmbH"))
+        assertEquals("McDonald", CardParser.fixCase("McDonald"))
     }
 }

@@ -105,7 +105,7 @@ object CardParser {
         if (company.isEmpty() && domainWord.length >= 3) {
             rest.indices.firstOrNull { it !in used && matchesDomain(rest[it].text, domainWord) }?.let { i ->
                 company = fixCase(rest[i].text); used += i
-                // Logo auf zwei Zeilen („Silicon“ / „Creations“). Erst über die Domain: „siliconcr“ = „silicon“ + „cr…“.
+                // Logo auf zwei Zeilen („Example“ / „Creations“). Erst über die Domain: „examplecr“ = „example“ + „cr…“.
                 val shortLine = { k: Int -> k !in used && digits(rest[k].text) == 0 && rest[k].text.split(' ').size <= 2 }
                 val restOfDomain = domainWord.removePrefix(rest[i].text.lowercase().filter { it.isLetter() })
                 val byDomain = if (restOfDomain.length in 2 until domainWord.length) rest.indices.firstOrNull { k ->
@@ -131,7 +131,7 @@ object CardParser {
             .map { i -> i to nameScore(rest[i], local, maxH) }
             .filter { it.second > 0 }
             .maxByOrNull { it.second }?.let { rest[it.first].text } ?: ""
-        // Das „@“ liest die Texterkennung gern als „a@“ („bingfenga@…“). Ist der Teil vor dem „a“ genau
+        // Das „@“ liest die Texterkennung gern als „a@“ („maxa@…“). Ist der Teil vor dem „a“ genau
         // der Vor-/Nachname (oder beide), war das „a“ zu viel.
         val nameParts = name.lowercase().split(Regex("\\s+")).map { w -> w.filter { it.isLetter() } }.filter { it.length >= 3 }
         if (local.length > 3 && local.endsWith("a") && local.dropLast(1).let { l ->
@@ -159,8 +159,8 @@ object CardParser {
     }
 
     /**
-     * Logos in Kapitälchen liest die Texterkennung mit wildem Wechsel aus Groß/Klein („SilicoN“, „CReATIONS“).
-     * Solche Wörter werden „Silicon“, „Creations“. Normale Schreibweisen („McDonald“, „IBM“) bleiben.
+     * Logos in Kapitälchen liest die Texterkennung mit wildem Wechsel aus Groß/Klein („ExamplE“, „CReATIONS“).
+     * Solche Wörter werden „Example“, „Creations“. Normale Schreibweisen („McDonald“, „IBM“) bleiben.
      * titleCaps: auch reine Großschrift umwandeln (zweite Logozeile, sicher über die Domain gefunden).
      */
     fun fixCase(t: String, titleCaps: Boolean = false): String = t.split(' ').joinToString(" ") { w ->
