@@ -106,7 +106,7 @@ object CardParser {
             rest.indices.firstOrNull { it !in used && matchesDomain(rest[it].text, domainWord) }?.let { i ->
                 company = fixCase(rest[i].text); used += i
                 // Logo auf zwei Zeilen („Example“ / „Creations“). Erst über die Domain: „examplecr“ = „example“ + „cr…“.
-                // Das Logo-Bild neben der Schrift liest die Texterkennung oft als Zeichen davor („&8 CREATIONS“),
+                // Das Logo-Bild neben der Schrift liest die Texterkennung oft als Zeichen davor („&8 CREATIONS“, „OjCREATIONS“),
                 // den ersten Buchstaben in Kapitälchen manchmal falsch („GREATIONS“) oder gar nicht („(REATIONS“).
                 fun similarHeight(k: Int, tol: Double) =
                     rest[i].height > 0 && kotlin.math.abs(rest[k].height - rest[i].height) <= tol * rest[i].height
@@ -118,7 +118,10 @@ object CardParser {
                 val rod = domainWord.removePrefix(rest[i].text.lowercase().filter { it.isLetter() })
                 var second: String? = null
                 if (rod.length in 2 until domainWord.length) for (k in rest.indices) {
-                    val t = logoText(k) ?: continue
+                    var t = logoText(k) ?: continue
+                    // Logo-Bild als Buchstaben gelesen („OjCREATIONS“): kurzen Vorspann vor „cr…“ abschneiden
+                    val p = t.lowercase().indexOf(rod)
+                    if (p in 1..3 && t[p].isLetter()) t = t.substring(p).trim()
                     val w = t.lowercase().filter { it.isLetter() }
                     second = when {
                         w.startsWith(rod) -> t
