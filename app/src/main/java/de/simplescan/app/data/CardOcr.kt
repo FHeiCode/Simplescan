@@ -15,15 +15,16 @@ import kotlin.coroutines.resumeWithException
  */
 object CardOcr {
 
-    suspend fun recognize(bitmap: Bitmap): List<CardLine> {
+    /** Gelesene Zeilen (aufgeräumt, siehe [OcrCleanup]) und ein Bericht mit der Sicherheit je Wort. */
+    suspend fun recognize(bitmap: Bitmap): OcrCleanup.Result {
         val client = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
-            var best: List<CardLine> = emptyList()
+            var best = OcrCleanup.Result(emptyList(), "")
             var bestScore = -1
             for (deg in intArrayOf(0, 90, 270, 180)) {
                 val img = if (deg == 0) bitmap else rotate(bitmap, deg)
                 val lines = try { run(client, img) } finally { if (img !== bitmap) img.recycle() }
-                val score = lines.sumOf { l -> l.text.count { it.isLetterOrDigit() } }
+                val score = lines.lines.sumOf { l -> l.text.count { it.isLetterOrDigit() } }
                 if (score > bestScore) { best = lines; bestScore = score }
                 if (deg == 0 && score >= 40) break // aufrecht und genug Text: nicht weiter probieren
             }
@@ -33,13 +34,19 @@ object CardOcr {
         }
     }
 
-    private suspend fun run(client: com.google.mlkit.vision.text.TextRecognizer, bmp: Bitmap): List<CardLine> =
+    private suspend fun run(client: com.google.mlkit.vision.text.TextRecognizer, bmp: Bitmap): OcrCleanup.Result =
         suspendCancellableCoroutine { cont ->
             client.process(InputImage.fromBitmap(bmp, 0))
                 .addOnSuccessListener { text ->
-                    val lines = text.textBlocks.flatMap { b -> b.lines }
-                        .map { CardLine(it.text, it.boundingBox?.height() ?: 0) }
-                    cont.resume(lines)
+                    val lines = text.textBlocks.flatMap { b -> b.lines }.map { l ->
+                        OcrLine(
+                            l.elements.map { e ->
+                                OcrWord(e.text, e.confidence, e.symbols.map { OcrSymbol(it.text, it.confidence) })
+                            },
+                            l.boundingBox?.height() ?: 0,
+                        )
+                    }
+                    cont.resume(OcrCleanup.clean(lines))
                 }
                 .addOnFailureListener { cont.resumeWithException(it) }
         }

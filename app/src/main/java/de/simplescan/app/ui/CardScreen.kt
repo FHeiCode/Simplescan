@@ -106,9 +106,9 @@ fun CardScreen(file: File, vm: ScanViewModel, onSavePdf: () -> Unit, onClose: ()
         image = bmp.asImageBitmap()
         if (ocrDone) return@LaunchedEffect
         try {
-            val lines = CardOcr.recognize(bmp)
-            rawText = lines.joinToString("\n") { it.text }
-            val c = CardParser.parse(lines)
+            val result = CardOcr.recognize(bmp)
+            rawText = result.report
+            val c = CardParser.parse(result.lines)
             name = c.name; company = c.company; title = c.title; phone = c.phone; mobile = c.mobile
             email = c.email; website = c.website; address = c.address
             if (listOf(name, company, phone, mobile, email, website, address).all { it.isBlank() }) {
@@ -172,6 +172,10 @@ fun CardScreen(file: File, vm: ScanViewModel, onSavePdf: () -> Unit, onClose: ()
                 TextButton(onClick = { showRaw = !showRaw }) {
                     Text(if (showRaw) "Gelesenen Text ausblenden" else "Gelesenen Text zeigen")
                 }
+                if (showRaw) Text(
+                    "Zahl = Sicherheit der Texterkennung (0 bis 1). In [eckigen Klammern]: als unsicher weggelassen.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (showRaw) SelectionContainer {
                     Text(
                         rawText, style = MaterialTheme.typography.bodySmall,

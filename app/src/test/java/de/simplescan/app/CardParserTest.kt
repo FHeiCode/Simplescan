@@ -119,8 +119,8 @@ class CardParserTest {
 
     @Test
     fun logoSecondLineWithOcrNoise() {
-        // Querformat-Scan: das Logo-Bild vor „Creations“ wird als Zeichen gelesen, erster Buchstabe falsch/fehlt
-        for ((second, h) in listOf("&8 CReATIONS" to 40, "GREATIONS" to 42, "(REATIONS" to 38, "»© Creations" to 30, "OjCREATIONS" to 40, "Oj CReATIONS" to 40)) {
+        // Das Logo-Bild vor „Creations“ wird als Zeichen gelesen
+        for ((second, h) in listOf("&8 CReATIONS" to 40, "»© Creations" to 30, "CREATIONS" to 40)) {
             val c = CardParser.parse(
                 lines(
                     "Max Example" to 40,

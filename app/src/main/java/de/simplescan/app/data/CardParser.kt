@@ -106,8 +106,8 @@ object CardParser {
             rest.indices.firstOrNull { it !in used && matchesDomain(rest[it].text, domainWord) }?.let { i ->
                 company = fixCase(rest[i].text); used += i
                 // Logo auf zwei Zeilen („Example“ / „Creations“). Erst über die Domain: „examplecr“ = „example“ + „cr…“.
-                // Das Logo-Bild neben der Schrift liest die Texterkennung oft als Zeichen davor („&8 CREATIONS“, „OjCREATIONS“),
-                // den ersten Buchstaben in Kapitälchen manchmal falsch („GREATIONS“) oder gar nicht („(REATIONS“).
+                // Zeichen vor dem ersten Buchstaben (Rest vom Logo-Bild, z. B. „&8 CREATIONS“) zählen nicht.
+                // Unsichere Logo-Buchstaben hat OcrCleanup schon entfernt.
                 fun similarHeight(k: Int, tol: Double) =
                     rest[i].height > 0 && kotlin.math.abs(rest[k].height - rest[i].height) <= tol * rest[i].height
                 fun logoText(k: Int): String? {
@@ -118,19 +118,8 @@ object CardParser {
                 val rod = domainWord.removePrefix(rest[i].text.lowercase().filter { it.isLetter() })
                 var second: String? = null
                 if (rod.length in 2 until domainWord.length) for (k in rest.indices) {
-                    var t = logoText(k) ?: continue
-                    // Logo-Bild als Buchstaben gelesen („OjCREATIONS“): kurzen Vorspann vor „cr…“ abschneiden
-                    val p = t.lowercase().indexOf(rod)
-                    if (p in 1..3 && t[p].isLetter()) t = t.substring(p).trim()
-                    val w = t.lowercase().filter { it.isLetter() }
-                    second = when {
-                        w.startsWith(rod) -> t
-                        !similarHeight(k, 0.5) || w.length < 5 -> null
-                        w.drop(1).startsWith(rod.drop(1)) -> rod[0].uppercase() + t.drop(1) // erster Buchstabe falsch
-                        w.startsWith(rod.drop(1)) -> rod[0].uppercase() + t                 // erster Buchstabe fehlt
-                        else -> null
-                    }
-                    if (second != null) { used += k; break }
+                    val t = logoText(k) ?: continue
+                    if (t.lowercase().filter { it.isLetter() }.startsWith(rod)) { second = t; used += k; break }
                 }
                 // sonst: direkt folgende, etwa gleich große Zeile
                 val n = i + 1
