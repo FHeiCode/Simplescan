@@ -91,7 +91,11 @@ object CardParser {
             ) addressLines += next
         }
         used += addressLines
-        val address = addressLines.sorted().joinToString(", ") { stripLabel(rest[it].text).trimEnd(',') }
+        // Setzt die Karte selbst Kommas ans Zeilenende, sind die übrigen Umbrüche nur Zeilenumbruch → Leerzeichen.
+        val addrTexts = addressLines.sorted().map { stripLabel(rest[it].text) }
+        val ownCommas = addrTexts.dropLast(1).any { it.endsWith(",") }
+        val address = if (ownCommas) addrTexts.joinToString(" ").replace(Regex("\\s+"), " ")
+        else addrTexts.joinToString(", ") { it.trimEnd(',') }
 
         // Firma: Rechtsform-Wort, sonst passend zur Domain
         val domainWord = (website.ifEmpty { email.substringAfter('@', "") })
@@ -100,12 +104,19 @@ object CardParser {
         rest.indices.firstOrNull { it !in used && companyWords.containsMatchIn(rest[it].text) }?.let { company = rest[it].text; used += it }
         if (company.isEmpty() && domainWord.length >= 3) {
             rest.indices.firstOrNull { it !in used && matchesDomain(rest[it].text, domainWord) }?.let { i ->
-                company = rest[i].text; used += i
-                // Logo auf zwei Zeilen („Silicon“ / „Creations“): gleich große Folgezeile ohne Ziffern dazunehmen
+                company = fixCase(rest[i].text); used += i
+                // Logo auf zwei Zeilen („Silicon“ / „Creations“). Erst über die Domain: „siliconcr“ = „silicon“ + „cr…“.
+                val shortLine = { k: Int -> k !in used && digits(rest[k].text) == 0 && rest[k].text.split(' ').size <= 2 }
+                val restOfDomain = domainWord.removePrefix(rest[i].text.lowercase().filter { it.isLetter() })
+                val byDomain = if (restOfDomain.length in 2 until domainWord.length) rest.indices.firstOrNull { k ->
+                    shortLine(k) && rest[k].text.lowercase().filter { it.isLetter() }.startsWith(restOfDomain)
+                } else null
+                // sonst: direkt folgende, etwa gleich große Zeile
                 val n = i + 1
-                if (n < rest.size && n !in used && digits(rest[n].text) == 0 && rest[n].text.split(' ').size <= 2 &&
-                    rest[i].height > 0 && kotlin.math.abs(rest[n].height - rest[i].height) <= 0.25 * rest[i].height
-                ) { company += " " + rest[n].text; used += n }
+                val bySize = if (n < rest.size && shortLine(n) && rest[i].height > 0 &&
+                    kotlin.math.abs(rest[n].height - rest[i].height) <= 0.25 * rest[i].height
+                ) n else null
+                (byDomain ?: bySize)?.let { k -> company += " " + fixCase(rest[k].text, titleCaps = byDomain != null); used += k }
             }
         }
         // Position
@@ -120,6 +131,13 @@ object CardParser {
             .map { i -> i to nameScore(rest[i], local, maxH) }
             .filter { it.second > 0 }
             .maxByOrNull { it.second }?.let { rest[it.first].text } ?: ""
+        // Das „@“ liest die Texterkennung gern als „a@“ („bingfenga@…“). Ist der Teil vor dem „a“ genau
+        // der Vor-/Nachname (oder beide), war das „a“ zu viel.
+        val nameParts = name.lowercase().split(Regex("\\s+")).map { w -> w.filter { it.isLetter() } }.filter { it.length >= 3 }
+        if (local.length > 3 && local.endsWith("a") && local.dropLast(1).let { l ->
+                l in nameParts || l == nameParts.joinToString("") || l == nameParts.reversed().joinToString("") ||
+                    l == nameParts.joinToString(".") || l == nameParts.reversed().joinToString(".")
+            }) email = local.dropLast(1) + email.substring(email.indexOf('@'))
         return ContactCard(
             name = name, company = company, title = title, phone = phone, mobile = mobile,
             email = email, website = website, address = address,
@@ -138,6 +156,22 @@ object CardParser {
         if (maxHeight > 0) s += 1.5 * l.height / maxHeight
         if (words.size == 2) s += 0.5
         return s
+    }
+
+    /**
+     * Logos in Kapitälchen liest die Texterkennung mit wildem Wechsel aus Groß/Klein („SilicoN“, „CReATIONS“).
+     * Solche Wörter werden „Silicon“, „Creations“. Normale Schreibweisen („McDonald“, „IBM“) bleiben.
+     * titleCaps: auch reine Großschrift umwandeln (zweite Logozeile, sicher über die Domain gefunden).
+     */
+    fun fixCase(t: String, titleCaps: Boolean = false): String = t.split(' ').joinToString(" ") { w ->
+        if (companyWords.matches(w)) return@joinToString w // „GmbH“, „KG“ bleiben
+        val letters = w.filter { it.isLetter() }
+        val switches = letters.zipWithNext().count { (a, b) -> a.isLowerCase() && b.isUpperCase() }
+        val oddEnd = letters.length >= 3 && letters.last().isUpperCase() && letters[letters.length - 2].isLowerCase()
+        val allCaps = letters.length >= 4 && letters.all { it.isUpperCase() }
+        if (switches >= 2 || oddEnd || (letters.length >= 3 && letters.drop(1).count { it.isUpperCase() } >= 2 && letters.any { it.isLowerCase() }) || (titleCaps && allCaps))
+            w.lowercase().replaceFirstChar { it.uppercase() }
+        else w
     }
 
     private fun looksLikeDomainLine(t: String): Boolean = t.trim().split(Regex("\\s+")).size <= 2
@@ -171,6 +205,9 @@ object CardParser {
     /** Nummer aufräumen: Beschriftung weg, nur Ziffern, +, Leerzeichen, Klammern, Bindestriche, Schrägstriche. */
     fun cleanPhone(n: String): String =
         stripLabel(n).filter { it.isDigit() || it in "+ ()-/" }.replace(Regex("\\s+"), " ").trim()
+            // Ländervorwahl in Klammern „(86)1380…“ oder „(0086)“ → „+86 1380…“ (wählbar); „(030)“ bleibt Ortsvorwahl
+            .replace(Regex("^\\((?:00)?([1-9]\\d{0,2})\\)\\s*"), "+$1 ")
+            .replace(Regex("^00([1-9])"), "+$1")
 
     /** vCard 3.0 für Kontakte-Apps und zum Teilen. */
     fun toVCard(c: ContactCard): String {
