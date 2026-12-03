@@ -116,4 +116,25 @@ class CardParserTest {
         assertEquals("IBM GmbH", CardParser.fixCase("IBM GmbH"))
         assertEquals("McDonald", CardParser.fixCase("McDonald"))
     }
+
+    @Test
+    fun logoSecondLineWithOcrNoise() {
+        // Querformat-Scan: das Logo-Bild vor „Creations“ wird als Zeichen gelesen, erster Buchstabe falsch/fehlt
+        for ((second, h) in listOf("&8 CReATIONS" to 40, "GREATIONS" to 42, "(REATIONS" to 38, "»© Creations" to 30)) {
+            val c = CardParser.parse(
+                lines(
+                    "Max Example" to 40,
+                    "Building 1-2-3, Sample Road," to 26,
+                    "Beijing 100000, China" to 26,
+                    "(Mobile): (86)1380-000-0000" to 26,
+                    "max@examplecr.com" to 26,
+                    "www.examplecr.com" to 26,
+                    "ExamplE" to 44,
+                    second to h,
+                )
+            )
+            assertEquals(second, "Example Creations", c.company)
+            assertEquals(second, "Max Example", c.name)
+        }
+    }
 }

@@ -106,17 +106,36 @@ object CardParser {
             rest.indices.firstOrNull { it !in used && matchesDomain(rest[it].text, domainWord) }?.let { i ->
                 company = fixCase(rest[i].text); used += i
                 // Logo auf zwei Zeilen („Example“ / „Creations“). Erst über die Domain: „examplecr“ = „example“ + „cr…“.
-                val shortLine = { k: Int -> k !in used && digits(rest[k].text) == 0 && rest[k].text.split(' ').size <= 2 }
-                val restOfDomain = domainWord.removePrefix(rest[i].text.lowercase().filter { it.isLetter() })
-                val byDomain = if (restOfDomain.length in 2 until domainWord.length) rest.indices.firstOrNull { k ->
-                    shortLine(k) && rest[k].text.lowercase().filter { it.isLetter() }.startsWith(restOfDomain)
-                } else null
+                // Das Logo-Bild neben der Schrift liest die Texterkennung oft als Zeichen davor („&8 CREATIONS“),
+                // den ersten Buchstaben in Kapitälchen manchmal falsch („GREATIONS“) oder gar nicht („(REATIONS“).
+                fun similarHeight(k: Int, tol: Double) =
+                    rest[i].height > 0 && kotlin.math.abs(rest[k].height - rest[i].height) <= tol * rest[i].height
+                fun logoText(k: Int): String? {
+                    if (k in used) return null
+                    val t = rest[k].text.trim().dropWhile { !it.isLetter() }.trim()
+                    return t.takeIf { it.isNotEmpty() && digits(it) == 0 && it.split(Regex("\\s+")).size <= 2 }
+                }
+                val rod = domainWord.removePrefix(rest[i].text.lowercase().filter { it.isLetter() })
+                var second: String? = null
+                if (rod.length in 2 until domainWord.length) for (k in rest.indices) {
+                    val t = logoText(k) ?: continue
+                    val w = t.lowercase().filter { it.isLetter() }
+                    second = when {
+                        w.startsWith(rod) -> t
+                        !similarHeight(k, 0.5) || w.length < 5 -> null
+                        w.drop(1).startsWith(rod.drop(1)) -> rod[0].uppercase() + t.drop(1) // erster Buchstabe falsch
+                        w.startsWith(rod.drop(1)) -> rod[0].uppercase() + t                 // erster Buchstabe fehlt
+                        else -> null
+                    }
+                    if (second != null) { used += k; break }
+                }
                 // sonst: direkt folgende, etwa gleich große Zeile
                 val n = i + 1
-                val bySize = if (n < rest.size && shortLine(n) && rest[i].height > 0 &&
-                    kotlin.math.abs(rest[n].height - rest[i].height) <= 0.25 * rest[i].height
-                ) n else null
-                (byDomain ?: bySize)?.let { k -> company += " " + fixCase(rest[k].text, titleCaps = byDomain != null); used += k }
+                if (second == null && n < rest.size && similarHeight(n, 0.25)) {
+                    second = logoText(n)?.let { fixCase(it) }
+                    if (second != null) used += n
+                } else if (second != null) second = fixCase(second, titleCaps = true)
+                second?.let { company += " " + it }
             }
         }
         // Position

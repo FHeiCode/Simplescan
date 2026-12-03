@@ -44,6 +44,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -95,6 +97,8 @@ fun CardScreen(file: File, vm: ScanViewModel, onSavePdf: () -> Unit, onClose: ()
     var website by rememberSaveable { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf("") }
     var ocrDone by rememberSaveable { mutableStateOf(false) }
+    var rawText by rememberSaveable { mutableStateOf("") } // was die Texterkennung gelesen hat, Zeile für Zeile
+    var showRaw by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(file) {
         val bmp = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.absolutePath) }
@@ -102,7 +106,9 @@ fun CardScreen(file: File, vm: ScanViewModel, onSavePdf: () -> Unit, onClose: ()
         image = bmp.asImageBitmap()
         if (ocrDone) return@LaunchedEffect
         try {
-            val c = CardParser.parse(CardOcr.recognize(bmp))
+            val lines = CardOcr.recognize(bmp)
+            rawText = lines.joinToString("\n") { it.text }
+            val c = CardParser.parse(lines)
             name = c.name; company = c.company; title = c.title; phone = c.phone; mobile = c.mobile
             email = c.email; website = c.website; address = c.address
             if (listOf(name, company, phone, mobile, email, website, address).all { it.isBlank() }) {
@@ -161,6 +167,19 @@ fun CardScreen(file: File, vm: ScanViewModel, onSavePdf: () -> Unit, onClose: ()
             Field("E-Mail", email, KeyboardType.Email) { email = it }
             Field("Webseite", website, KeyboardType.Uri) { website = it }
             Field("Adresse", address, singleLine = false) { address = it }
+            // Gelesener Text zum Nachsehen und Kopieren (falls ein Feld falsch zugeordnet wurde)
+            if (rawText.isNotBlank()) {
+                TextButton(onClick = { showRaw = !showRaw }) {
+                    Text(if (showRaw) "Gelesenen Text ausblenden" else "Gelesenen Text zeigen")
+                }
+                if (showRaw) SelectionContainer {
+                    Text(
+                        rawText, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)).padding(12.dp),
+                    )
+                }
+            }
         }
         Column(
             Modifier.fillMaxWidth()
