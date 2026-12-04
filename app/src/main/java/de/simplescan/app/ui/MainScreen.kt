@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -237,14 +238,19 @@ fun MainScreen(vm: ScanViewModel = viewModel()) {
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             // Zwei große Knöpfe im Kopf-Grün: „Visitenkarte“ über „Scannen“.
-            if (!selecting) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Breite der Spalte = breitester Knopf; beide Knöpfe füllen sie aus, sind also gleich breit.
+            if (!selecting) Column(
+                Modifier.width(IntrinsicSize.Max),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             // Gleicher Stil wie „Scannen“, mit Visitenkarten-Motiv statt Blatt
             ExtendedFloatingActionButton(
                 onClick = { showCardScanner = true },
                 containerColor = StageGreen,
                 contentColor = Color.White,
                 shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.height(72.dp),
+                modifier = Modifier.height(72.dp).fillMaxWidth(),
                 icon = {
                     Image(
                         painter = painterResource(R.drawable.ic_card_scan),
@@ -259,7 +265,7 @@ fun MainScreen(vm: ScanViewModel = viewModel()) {
                 containerColor = StageGreen,
                 contentColor = Color.White,
                 shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.height(72.dp),
+                modifier = Modifier.height(72.dp).fillMaxWidth(),
                 icon = {
                     Image(
                         painter = painterResource(R.drawable.ic_launcher_foreground),
