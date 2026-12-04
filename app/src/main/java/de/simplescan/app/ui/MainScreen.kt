@@ -46,7 +46,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContactPage
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Email
@@ -237,15 +236,23 @@ fun MainScreen(vm: ScanViewModel = viewModel()) {
         },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            // Großer Scannen-Knopf im Kopf-Grün mit dem App-Logo, darüber kleiner „Visitenkarte“.
+            // Zwei große Knöpfe im Kopf-Grün: „Visitenkarte“ über „Scannen“.
             if (!selecting) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Gleicher Stil wie „Scannen“, mit Visitenkarten-Motiv statt Blatt
             ExtendedFloatingActionButton(
                 onClick = { showCardScanner = true },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                shape = RoundedCornerShape(20.dp),
-                icon = { Icon(Icons.Outlined.ContactPage, contentDescription = null) },
-                text = { Text("Visitenkarte") },
+                containerColor = StageGreen,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.height(72.dp),
+                icon = {
+                    Image(
+                        painter = painterResource(R.drawable.ic_card_scan),
+                        contentDescription = null,
+                        modifier = Modifier.size(64.dp),
+                    )
+                },
+                text = { Text("Visitenkarte", fontSize = 20.sp, fontWeight = FontWeight.Medium) },
             )
             ExtendedFloatingActionButton(
                 onClick = { showOwnScanner = true },
@@ -335,7 +342,7 @@ fun MainScreen(vm: ScanViewModel = viewModel()) {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 // Platz unten, damit der große Scannen-Knopf nichts verdeckt.
-                contentPadding = PaddingValues(bottom = 184.dp),
+                contentPadding = PaddingValues(bottom = 200.dp),
             ) {
             if (recent.isEmpty()) {
                 item {
