@@ -26,7 +26,7 @@ android {
         // Android 10+: Speichern in „Download“ ohne Speicherberechtigung (MediaStore)
         minSdk = 29
         // Nur die Prozessortypen echter Handys, damit OpenCV die APK nicht unnötig aufbläht.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        ndk { abiFilters += listOf("arm64-v8a") } // nur 64-Bit-Handys: App etwa halb so groß
         targetSdk = 35
         versionCode = if (runNumber != null) 100 + runNumber else 1
         versionName = releaseVersion ?: if (runNumber != null) "$baseVersion-build$runNumber" else baseVersion
@@ -97,6 +97,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
     implementation("org.opencv:opencv:4.14.0")
+
+    // Visitenkarten: Texterkennung (lateinische Schrift), Modell in der App, ohne Play-Dienste
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 
     // Hochladen zu Nextcloud/WebDAV (eigene Methoden wie PROPFIND und MKCOL)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

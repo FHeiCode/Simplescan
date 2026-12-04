@@ -142,6 +142,8 @@ fun MainScreen(vm: ScanViewModel = viewModel()) {
     var showTargetDialog by remember { mutableStateOf(false) }
     var showEmailDialog by remember { mutableStateOf(false) }
     var showOwnScanner by rememberSaveable { mutableStateOf(false) }
+    var showCardScanner by rememberSaveable { mutableStateOf(false) }
+    var cardPath by rememberSaveable { mutableStateOf<String?>(null) } // gescannte Visitenkarte (Bild)
     val appVersion = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
     }
@@ -167,6 +169,25 @@ fun MainScreen(vm: ScanViewModel = viewModel()) {
 
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) vm.useFolder(uri)
+    }
+
+    // Visitenkarte: Scanner (ein Bild), danach Formular mit den erkannten Daten.
+    if (showCardScanner) {
+        OwnScannerScreen(
+            onDone = { pages -> showCardScanner = false; cardPath = pages.firstOrNull()?.absolutePath },
+            onClose = { showCardScanner = false },
+            cardMode = true,
+        )
+        return
+    }
+    cardPath?.let { path ->
+        val file = java.io.File(path)
+        CardScreen(
+            file = file, vm = vm,
+            onSavePdf = { cardPath = null; vm.onOwnScanFinished(listOf(file)) },
+            onClose = { cardPath = null; file.delete() },
+        )
+        return
     }
 
     // Scanner als Vollbild statt der Startseite.
@@ -215,8 +236,25 @@ fun MainScreen(vm: ScanViewModel = viewModel()) {
         },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            // Großer Scannen-Knopf im Kopf-Grün mit dem App-Logo.
-            if (!selecting) ExtendedFloatingActionButton(
+            // Zwei große Knöpfe im Kopf-Grün: „Visitenkarte“ über „Scannen“.
+            if (!selecting) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Gleicher Stil wie „Scannen“, mit Visitenkarten-Motiv statt Blatt
+            ExtendedFloatingActionButton(
+                onClick = { showCardScanner = true },
+                containerColor = StageGreen,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.height(72.dp),
+                icon = {
+                    Image(
+                        painter = painterResource(R.drawable.ic_card_scan),
+                        contentDescription = null,
+                        modifier = Modifier.size(64.dp),
+                    )
+                },
+                text = { Text("Visitenkarte", fontSize = 20.sp, fontWeight = FontWeight.Medium) },
+            )
+            ExtendedFloatingActionButton(
                 onClick = { showOwnScanner = true },
                 containerColor = StageGreen,
                 contentColor = Color.White,
@@ -231,6 +269,7 @@ fun MainScreen(vm: ScanViewModel = viewModel()) {
                 },
                 text = { Text("Scannen", fontSize = 20.sp, fontWeight = FontWeight.Medium) },
             )
+            }
         },
     ) { padding ->
         // Fest stehender Teil (Speicherort, E-Mail, Scanner, Überschrift); nur die Dateiliste darunter scrollt.
@@ -303,7 +342,7 @@ fun MainScreen(vm: ScanViewModel = viewModel()) {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 // Platz unten, damit der große Scannen-Knopf nichts verdeckt.
-                contentPadding = PaddingValues(bottom = 112.dp),
+                contentPadding = PaddingValues(bottom = 200.dp),
             ) {
             if (recent.isEmpty()) {
                 item {
