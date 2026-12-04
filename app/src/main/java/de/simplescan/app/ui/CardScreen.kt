@@ -187,7 +187,7 @@ fun CardScreen(file: File, vm: ScanViewModel, onSavePdf: () -> Unit, onClose: ()
         }
         Column(
             Modifier.fillMaxWidth()
-                .background(Green)
+                .background(Green, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

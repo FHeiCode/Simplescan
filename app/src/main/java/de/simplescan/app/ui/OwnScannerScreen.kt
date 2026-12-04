@@ -110,6 +110,7 @@ import java.io.File
 
 private val ScanGreen = Color(0xFF1F6F5C)
 private val ScanMint = Color(0xFFB9E4D6)
+private val ShutterGreen = Color(0xFF2E8B73) // Feld mit dem Auslöser, etwas heller als der Kopf
 
 /**
  * Scanner: eigene Kamera-Ansicht im App-Grün, Auslöser, Blitz, mehrere Seiten.
@@ -614,7 +615,7 @@ private fun CameraArea(
         Column(
             Modifier.fillMaxHeight()
                 .clip(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp))
-                .background(ScanGreen)
+                .background(ShutterGreen)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -656,7 +657,7 @@ private fun CameraArea(
         Row(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(ScanGreen)
+                .background(ShutterGreen)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
