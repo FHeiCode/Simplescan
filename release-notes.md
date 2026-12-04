@@ -1,4 +1,4 @@
-Simplescan 2.5.1: Knöpfe gleich breit
+Simplescan 2.5.2: Startseite aufgeräumt
 
-- „Visitenkarte“ und „Scannen“ auf der Startseite sind jetzt gleich breit
-- Korrektur zu 2.5.0: Die App ist nicht kleiner geworden. Sie läuft nur noch auf 64-Bit-Handys (fast alle Handys seit etwa 2017); dadurch bleibt sie trotz Texterkennung etwa so groß wie vorher
+- Knöpfe „Visitenkarte“ und „Scannen“: Logo links, Text daneben linksbündig; die Logos stehen genau untereinander
+- Visitenkarten-Logo ohne runde Ecken, passend zum App-Logo

@@ -59,7 +59,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -244,37 +244,8 @@ fun MainScreen(vm: ScanViewModel = viewModel()) {
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-            // Gleicher Stil wie „Scannen“, mit Visitenkarten-Motiv statt Blatt
-            ExtendedFloatingActionButton(
-                onClick = { showCardScanner = true },
-                containerColor = StageGreen,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.height(72.dp).fillMaxWidth(),
-                icon = {
-                    Image(
-                        painter = painterResource(R.drawable.ic_card_scan),
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                    )
-                },
-                text = { Text("Visitenkarte", fontSize = 20.sp, fontWeight = FontWeight.Medium) },
-            )
-            ExtendedFloatingActionButton(
-                onClick = { showOwnScanner = true },
-                containerColor = StageGreen,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.height(72.dp).fillMaxWidth(),
-                icon = {
-                    Image(
-                        painter = painterResource(R.drawable.ic_launcher_foreground),
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                    )
-                },
-                text = { Text("Scannen", fontSize = 20.sp, fontWeight = FontWeight.Medium) },
-            )
+                        StageButton(R.drawable.ic_card_scan, "Visitenkarte") { showCardScanner = true }
+            StageButton(R.drawable.ic_launcher_foreground, "Scannen") { showOwnScanner = true }
             }
         },
     ) { padding ->
@@ -759,4 +730,28 @@ private fun EmailDialog(initial: String, onSave: (String) -> String?, onDismiss:
         confirmButton = { TextButton(onClick = { error = onSave(input) }) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
+}
+
+/**
+ * Großer grüner Knopf der Startseite: Logo links, Text daneben linksbündig.
+ * Füllt die Breite der Spalte, so stehen die Logos beider Knöpfe genau untereinander.
+ */
+@Composable
+private fun StageButton(icon: Int, label: String, onClick: () -> Unit) {
+    FloatingActionButton(
+        onClick = onClick,
+        containerColor = StageGreen,
+        contentColor = Color.White,
+        shape = RoundedCornerShape(28.dp),
+        modifier = Modifier.height(72.dp).fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(painter = painterResource(icon), contentDescription = null, modifier = Modifier.size(64.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        }
+    }
 }
