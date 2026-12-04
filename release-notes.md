@@ -1,4 +1,9 @@
-Simplescan 2.4.1: Ordner-Link wieder entfernt
+Simplescan 2.5.0: Visitenkarten-Scanner
 
-- Der feste Freigabe-Link des Ordners aus 2.4.0 ist wieder entfernt
-- Beim Senden und Teilen legt die App wie in 2.3.0 für jede Datei einen eigenen Nextcloud-Link an; der Empfänger sieht nur diese Datei
+- Neu: Knopf „Visitenkarte“ auf der Startseite. Karte fotografieren, die App liest Name, Firma, Position, Telefon, Mobil, E-Mail, Webseite und Adresse (auf dem Handy, ohne Internet; lateinische Schrift)
+- Felder prüfen und korrigieren, dann „Als Kontakt speichern“ (Kontakte-App öffnet sich vorausgefüllt), „vCard teilen“ oder „Als PDF“
+- „Gelesenen Text zeigen“ zeigt, was die Texterkennung gelesen hat, zum Nachsehen und Kopieren
+- Scannen jetzt auch im Querformat: Dreh-Knopf oben in der Kamera, auch wenn „Automatisch drehen“ aus ist; Visitenkarten werden quer gescannt
+- Beim Drehen gehen gescannte Seiten nicht mehr verloren
+- Weiße Seite auf weißem Tisch wird besser erkannt; beim Auslösen nimmt die App das Viereck, das besser auf echten Kanten liegt
+- Die App ist deutlich kleiner, läuft dafür nur noch auf 64-Bit-Handys (fast alle Handys seit etwa 2017)
